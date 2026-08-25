@@ -1,29 +1,51 @@
 const db = require('../../config/database');
 
+function parseBoundaryDate(value, { endOfDay = false } = {}) {
+  if (!value) return null;
+
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value.trim())) {
+    const [year, month, day] = value.trim().split('-').map(Number);
+    if (endOfDay) {
+      return new Date(Date.UTC(year, month - 1, day, 23, 59, 59, 999));
+    }
+    return new Date(Date.UTC(year, month - 1, day, 0, 0, 0, 0));
+  }
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  if (endOfDay) {
+    date.setUTCHours(23, 59, 59, 999);
+  } else {
+    date.setUTCHours(0, 0, 0, 0);
+  }
+  return date;
+}
+
 function resolveDateRange(params = {}) {
   const now = new Date();
   let from;
-  let to = params.to ? new Date(params.to) : now;
+  let to = parseBoundaryDate(params.to, { endOfDay: true }) || now;
 
   if (params.from) {
-    from = new Date(params.from);
+    from = parseBoundaryDate(params.from, { endOfDay: false }) || new Date(now);
   } else {
     from = new Date(now);
     const range = params.range || 'weekly';
 
     if (range === 'daily') {
-      from.setHours(0, 0, 0, 0);
+      from.setUTCHours(0, 0, 0, 0);
     } else if (range === 'monthly') {
-      from.setDate(from.getDate() - 30);
+      from.setUTCDate(from.getUTCDate() - 30);
+      from.setUTCHours(0, 0, 0, 0);
     } else {
-      from.setDate(from.getDate() - 7);
+      from.setUTCDate(from.getUTCDate() - 7);
+      from.setUTCHours(0, 0, 0, 0);
     }
   }
 
-  from.setHours(0, 0, 0, 0);
   if (!params.to) {
     to = new Date();
-    to.setHours(23, 59, 59, 999);
+    to.setUTCHours(23, 59, 59, 999);
   }
 
   return { from, to, range: params.range || 'custom' };
