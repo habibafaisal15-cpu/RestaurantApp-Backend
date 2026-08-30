@@ -9,6 +9,9 @@ function buildPgConnection() {
     user: process.env.DB_USER || 'postgres',
     password: process.env.DB_PASSWORD || 'postgres',
     database: process.env.DB_NAME || 'restaurant_delivery',
+    // Prevent hung logins when the DB is asleep/unreachable (pg ignores knex createTimeout alone).
+    connectionTimeoutMillis: Number(process.env.DB_CONNECT_TIMEOUT_MS) || 15000,
+    keepAlive: true,
   };
 
   const host = String(connection.host || '');
@@ -29,11 +32,12 @@ const pgConfig = {
   connection: buildPgConnection(),
   pool: {
     min: 0,
-    max: 10,
+    max: 5,
     // Fail fast instead of hanging login/API when DB is saturated.
-    acquireTimeoutMillis: 10000,
-    createTimeoutMillis: 10000,
+    acquireTimeoutMillis: 20000,
+    createTimeoutMillis: 20000,
     idleTimeoutMillis: 30000,
+    propagateCreateError: true,
   },
   migrations: {
     directory: './database/migrations',

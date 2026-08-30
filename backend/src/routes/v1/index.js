@@ -34,4 +34,20 @@ router.get('/health', (_req, res) => {
   res.json({ success: true, message: 'API is running' });
 });
 
+router.get('/health/db', async (_req, res) => {
+  const db = require('../../config/database');
+  const started = Date.now();
+  try {
+    await db.raw('select 1 as ok');
+    res.json({ success: true, db: 'ok', ms: Date.now() - started });
+  } catch (err) {
+    res.status(503).json({
+      success: false,
+      db: 'error',
+      ms: Date.now() - started,
+      message: err.message.split('\n')[0],
+    });
+  }
+});
+
 module.exports = router;
