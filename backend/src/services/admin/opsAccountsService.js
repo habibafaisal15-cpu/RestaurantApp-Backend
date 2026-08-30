@@ -4,6 +4,13 @@ const { generateId } = require('../../utils/helpers');
 
 const OPS_ACCOUNTS = [
   {
+    email: 'admin@restaurant.com',
+    password: process.env.ADMIN_DEFAULT_PASSWORD || 'Admin@123',
+    full_name: 'Restaurant Admin',
+    role: 'admin',
+    phone: null,
+  },
+  {
     email: 'kitchen@restaurant.com',
     password: 'Kitchen@123',
     full_name: 'Kitchen Handler',

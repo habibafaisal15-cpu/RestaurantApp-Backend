@@ -19,13 +19,24 @@ function createEmit() {
   return createCustomerEmit(io);
 }
 
-setInterval(async () => {
+let expireFailures = 0;
+let expireTimer = null;
+
+async function runExpirePass() {
   try {
     await deliveryService.expireUnassignedOrders(createEmit());
+    expireFailures = 0;
   } catch (err) {
+    expireFailures += 1;
     console.error('Failed to expire unassigned orders:', err.message);
+  } finally {
+    // Back off when DB is down so auth/login is not starved of pool connections.
+    const delayMs = Math.min(60000, 5000 * Math.max(1, 2 ** Math.min(expireFailures, 3)));
+    expireTimer = setTimeout(runExpirePass, delayMs);
   }
-}, 5000);
+}
+
+expireTimer = setTimeout(runExpirePass, 5000);
 
 process.on('unhandledRejection', (reason) => {
   console.error('Unhandled rejection:', reason);

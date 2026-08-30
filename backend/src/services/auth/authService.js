@@ -30,9 +30,15 @@ function generateResetToken() {
 }
 
 async function login(email, password, portal = 'admin') {
-  const admin = await db('admin_users')
-    .where({ email: email.toLowerCase().trim(), is_active: true })
-    .first();
+  let admin;
+  try {
+    admin = await db('admin_users')
+      .where({ email: email.toLowerCase().trim(), is_active: true })
+      .first();
+  } catch (error) {
+    console.error('Login DB lookup failed:', error.message);
+    throw new UnauthorizedError('Login temporarily unavailable. Please try again.');
+  }
 
   if (!admin) {
     throw new UnauthorizedError('Invalid email or password');
@@ -43,7 +49,13 @@ async function login(email, password, portal = 'admin') {
     throw new UnauthorizedError('Invalid email or password');
   }
 
-  const valid = await bcrypt.compare(password, hash);
+  let valid = false;
+  try {
+    valid = await bcrypt.compare(password, hash);
+  } catch (error) {
+    console.error('Login password verify failed:', error.message);
+    throw new UnauthorizedError('Invalid email or password');
+  }
   if (!valid) {
     throw new UnauthorizedError('Invalid email or password');
   }
