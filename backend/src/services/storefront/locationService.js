@@ -6,6 +6,7 @@ const catalogService = require('../delivery/catalogService');
 const marketingDealService = require('../admin/marketingDealService');
 const popularityService = require('./popularityService');
 const googleMapsService = require('./googleMapsService');
+const smartRoutingService = require('../delivery/smartRoutingService');
 const { IN_STORE_ZONE_ID } = require('../../config/zones');
 
 const UNSERVICEABLE_MESSAGE = "Sorry, we don't deliver here.";
@@ -59,6 +60,53 @@ function buildLocationPayload(geocoded) {
 }
 
 async function checkLocationServiceability(location) {
+  // 1. Try smart routing if coordinates exist (Specification Section 11 & 13)
+  if (location.latitude != null && location.longitude != null) {
+    try {
+      const routing = await smartRoutingService.routeDeliveryOrder({
+        customerLatitude: location.latitude,
+        customerLongitude: location.longitude,
+      });
+
+      if (routing.available) {
+        return {
+          serviceable: true,
+          branch: {
+            id: routing.assignedBranchId,
+            name: routing.assignedBranchName,
+            code: routing.branchCode,
+            address: routing.branchAddress,
+          },
+          zone: {
+            id: routing.deliveryZoneId,
+            zone_name: routing.deliveryZoneName,
+            base_fee: routing.deliveryFee,
+            estimated_time: `${routing.estimatedDeliveryMinutes} mins`,
+          },
+          location: {
+            latitude: location.latitude,
+            longitude: location.longitude,
+            formatted_address: location.formatted_address || location.address || null,
+            pincode: location.pincode || null,
+            area: location.area || null,
+            city: location.city || null,
+            place_id: location.place_id || null,
+          },
+          routing: {
+            method: routing.routingMethod,
+            reason: routing.routingReason,
+            distanceKm: routing.deliveryDistance,
+            estimatedMinutes: routing.estimatedDeliveryMinutes,
+            eligibleBranches: routing.eligibleBranches,
+          },
+        };
+      }
+    } catch (err) {
+      console.warn('Smart routing check failed, falling back to zone match:', err.message);
+    }
+  }
+
+  // 2. Fallback to legacy zone match
   const zones = await findActiveZones();
   const matched = zones.find((zone) => locationMatchesZone(location, zone.service_area));
 
@@ -79,6 +127,10 @@ async function checkLocationServiceability(location) {
 
   return {
     serviceable: true,
+    branch: {
+      id: matched.branch_id || 'branch_main_001',
+      name: matched.zone_name || 'Main Branch',
+    },
     zone: {
       id: matched.id,
       zone_name: matched.zone_name,

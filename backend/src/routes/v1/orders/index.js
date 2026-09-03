@@ -1,5 +1,6 @@
 const express = require('express');
 const adminController = require('../../../controllers/admin/adminController');
+const branchController = require('../../../controllers/delivery/branchController');
 const { authenticateAdmin } = require('../../../middleware/authMiddleware');
 const {
   validateBody,
@@ -18,4 +19,9 @@ router.post(
   adminController.requestBill,
 );
 
+// Multi-Branch Smart Routing & Manual Reassignment (Spec Section 19, 20 & 23)
+router.post('/route', branchController.calculateRoute);
+router.post('/:orderId/reassign', branchController.reassignOrder);
+
 module.exports = router;
+

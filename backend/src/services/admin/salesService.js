@@ -99,6 +99,11 @@ function baseOrdersQuery(from, to, filters = {}) {
     query = query.whereIn('payment_method', methods);
   }
 
+  // Branch filtering (Specification Section 7, 8 & 23)
+  if (filters.branchId && filters.branchId !== 'all' && filters.scope !== 'all') {
+    query = query.where('branch_id', filters.branchId);
+  }
+
   return query;
 }
 
@@ -152,6 +157,41 @@ async function getSummary(params = {}) {
     (o) => !['Cancelled', 'Rejected', 'Delivered'].includes(o.order_status),
   );
 
+  // Multi-branch performance breakdown (Specification Section 7 & 23)
+  const branches = await db('branches').select('id', 'name', 'code', 'status');
+  const branchMap = new Map(branches.map((b) => [b.id, b.name]));
+
+  const branchStats = {};
+  for (const b of branches) {
+    branchStats[b.id] = {
+      branchId: b.id,
+      branchName: b.name,
+      branchCode: b.code,
+      status: b.status,
+      revenue: 0,
+      orders: 0,
+    };
+  }
+
+  for (const order of salesOrders) {
+    const bId = order.branch_id || 'branch_main_001';
+    if (!branchStats[bId]) {
+      branchStats[bId] = {
+        branchId: bId,
+        branchName: branchMap.get(bId) || 'Main Branch',
+        branchCode: 'MB',
+        status: 'active',
+        revenue: 0,
+        orders: 0,
+      };
+    }
+    branchStats[bId].revenue += Number(order.total_amount);
+    branchStats[bId].orders += 1;
+  }
+
+  const revenueByBranch = Object.values(branchStats).sort((a, b) => b.revenue - a.revenue);
+  const topPerformingBranch = revenueByBranch.length > 0 ? revenueByBranch[0] : null;
+
   return {
     range,
     from: from.toISOString(),
@@ -170,6 +210,11 @@ async function getSummary(params = {}) {
     deliveredToday: allOrders.filter((o) => isOnlineDelivered(o)).length,
     onlineOrders: channels.ONLINE.orders,
     inRestaurantOrders: channels.IN_RESTAURANT.orders,
+    // Multi-branch metrics
+    activeBranchesCount: branches.filter((b) => b.status === 'active').length,
+    revenueByBranch,
+    topPerformingBranch,
+    branchComparison: revenueByBranch,
   };
 }
 

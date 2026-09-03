@@ -10,6 +10,7 @@ const catalogService = require('../delivery/catalogService');
 const marketingDealService = require('../admin/marketingDealService');
 const inventoryService = require('../admin/inventoryService');
 const { findZoneById } = require('./locationService');
+const smartRoutingService = require('../delivery/smartRoutingService');
 
 async function buildMarketingPriceMap() {
   const deals = await marketingDealService.listDeals(
@@ -127,11 +128,39 @@ async function createOrder(payload) {
     const trackingToken = generateTrackingToken();
     const orderNumber = await getNextOrderNumber(trx);
 
-    const estimatedDeliveryTime = new Date(Date.now() + 35 * 60 * 1000);
+    // Multi-branch smart routing resolution
+    let routedBranchId = zone.branch_id || 'branch_main_001';
+    let routingStrategy = 'nearest';
+    let routingReason = `Assigned to ${zone.zone_name || 'Main Branch'} via delivery zone`;
+    let deliveryDistance = null;
+    let estimatedMinutes = 35;
+
+    if (payload.delivery_latitude != null && payload.delivery_longitude != null) {
+      try {
+        const routed = await smartRoutingService.routeDeliveryOrder({
+          customerLatitude: payload.delivery_latitude,
+          customerLongitude: payload.delivery_longitude,
+          items: payload.items,
+        });
+        if (routed.available && routed.assignedBranchId) {
+          routedBranchId = routed.assignedBranchId;
+          routingStrategy = routed.routingStrategy;
+          routingReason = routed.routingReason;
+          deliveryDistance = routed.deliveryDistance;
+          estimatedMinutes = routed.estimatedDeliveryMinutes || 35;
+        }
+      } catch (err) {
+        console.warn('Smart delivery routing evaluation error:', err.message);
+      }
+    }
+
+    const estimatedDeliveryTime = new Date(Date.now() + estimatedMinutes * 60 * 1000);
 
     await trx('delivery_orders').insert({
       id: orderId,
       order_number: orderNumber,
+      organization_id: 'org_default_001',
+      branch_id: routedBranchId,
       customer_name: payload.customer_name,
       customer_phone: payload.customer_phone,
       delivery_address: payload.delivery_address,
@@ -149,6 +178,11 @@ async function createOrder(payload) {
       discount,
       total_amount: totalAmount,
       estimated_delivery_time: estimatedDeliveryTime,
+      assignment_method: 'automatic',
+      routing_strategy: routingStrategy,
+      routing_reason: routingReason,
+      delivery_distance: deliveryDistance,
+      estimated_delivery_minutes: estimatedMinutes,
     });
 
     await trx('delivery_order_items').insert(
