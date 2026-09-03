@@ -4,12 +4,15 @@ async function getDashboard(req, res) {
   const data = await deliveryService.getDashboard({
     status: req.query.status,
     search: req.query.search,
+    branchId: req.query.branchId,
   });
   res.json({ success: true, data });
 }
 
-async function getSummary(_req, res) {
-  const summary = await deliveryService.getSummary();
+async function getSummary(req, res) {
+  const summary = await deliveryService.getSummary({
+    branchId: req.query.branchId,
+  });
   res.json({ success: true, data: summary });
 }
 
@@ -17,6 +20,7 @@ async function listOrders(req, res) {
   const orders = await deliveryService.listOrders({
     status: req.query.status,
     search: req.query.search,
+    branchId: req.query.branchId,
   });
   res.json({ success: true, data: orders });
 }

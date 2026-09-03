@@ -94,6 +94,10 @@ async function getItemCounts(orderIds) {
 async function listOrders(filters = {}) {
   let query = db('delivery_orders').orderBy('order_time', 'desc');
 
+  if (filters.branchId && filters.branchId !== 'all') {
+    query = query.where('branch_id', filters.branchId);
+  }
+
   if (filters.status) {
     if (filters.status === 'New') {
       query = query.whereIn('order_status', ['New', 'Accepted']);
@@ -202,8 +206,13 @@ async function getOrderById(id) {
   };
 }
 
-async function getAdminStats() {
-  const counts = await db('delivery_orders')
+async function getAdminStats(filters = {}) {
+  let baseQuery = db('delivery_orders');
+  if (filters.branchId && filters.branchId !== 'all') {
+    baseQuery = baseQuery.where('branch_id', filters.branchId);
+  }
+
+  const counts = await baseQuery.clone()
     .select('order_status')
     .count('id as count')
     .groupBy('order_status');
@@ -216,11 +225,13 @@ async function getAdminStats() {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
 
-  const deliveredTodayRow = await db('delivery_orders')
+  let deliveredQuery = db('delivery_orders')
     .where('order_status', 'Delivered')
-    .where('delivered_at', '>=', todayStart.toISOString())
-    .count('id as count')
-    .first();
+    .where('delivered_at', '>=', todayStart.toISOString());
+  if (filters.branchId && filters.branchId !== 'all') {
+    deliveredQuery = deliveredQuery.where('branch_id', filters.branchId);
+  }
+  const deliveredTodayRow = await deliveredQuery.count('id as count').first();
 
   const newOrders = (byStatus.New || 0) + (byStatus.Accepted || 0);
   const preparing =
@@ -270,14 +281,14 @@ async function getAdminStats() {
   };
 }
 
-async function getSummary() {
-  const { stats } = await getAdminStats();
+async function getSummary(filters = {}) {
+  const { stats } = await getAdminStats(filters);
   return stats;
 }
 
 async function getDashboard(filters = {}) {
   const [{ stats, overview }, orders] = await Promise.all([
-    getAdminStats(),
+    getAdminStats(filters),
     listOrders(filters),
   ]);
 
