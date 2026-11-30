@@ -27,16 +27,19 @@ function buildPgConnection() {
   return connection;
 }
 
+const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
+
 const pgConfig = {
   client: 'pg',
   connection: buildPgConnection(),
   pool: {
     min: 0,
-    max: 5,
+    // Vercel/serverless: keep pool tiny so cold starts do not exhaust connections.
+    max: isServerless ? 1 : 5,
     // Fail fast instead of hanging login/API when DB is saturated.
-    acquireTimeoutMillis: 20000,
-    createTimeoutMillis: 20000,
-    idleTimeoutMillis: 30000,
+    acquireTimeoutMillis: isServerless ? 8000 : 20000,
+    createTimeoutMillis: isServerless ? 8000 : 20000,
+    idleTimeoutMillis: isServerless ? 1000 : 30000,
     propagateCreateError: true,
   },
   migrations: {
