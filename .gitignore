@@ -44,3 +44,5 @@ _github-check/
 # Cursor / local
 .cursor/
 assets/
+.vercel
+.env*

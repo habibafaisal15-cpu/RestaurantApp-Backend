@@ -2,10 +2,13 @@
   "name": "restaurant-app-backend",
   "private": true,
   "version": "1.0.0",
-  "description": "Restaurant delivery API — deploy backend on Railway",
+  "description": "Restaurant delivery API — Vercel serverless + optional Railway",
   "scripts": {
     "start": "node backend/src/server.js",
     "postinstall": "npm install --prefix backend"
+  },
+  "dependencies": {
+    "serverless-http": "^3.2.0"
   },
   "engines": {
     "node": ">=18"
